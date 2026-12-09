@@ -1,0 +1,272 @@
+data:
+  purpose: pretrain
+  family: secs_paired
+  source_root: ${SECS_ROOT}
+  paired_index: ${SPECT_DATA_ROOT}/secs_cnmr_consistent_v1_20261016/paired_index
+  input_index: ${SPECT_DATA_ROOT}/secs_cnmr_consistent_v1_20261016/unimol_inputs
+model:
+  width: 256
+  latent: 512
+  heads: 8
+  layers: 4
+  local_layers: 2
+  cross_layers: 4
+  dropout: 0.1
+  encoder_configs:
+    molecule:
+      kind: unimol_v1
+      width: 512
+      layers: 15
+      heads: 64
+      ffn_dim: 2048
+      dropout: 0.1
+      global_adapter: mlp_v1
+    ms:
+      kind: dreams_pretrained_v1
+      precision_policy: local_fp32_v1
+      width: 1024
+      layers: 7
+      heads: 8
+      ffn_dim: 4096
+      fourier_dim: 980
+      peak_dim: 44
+      fourier_hidden: 512
+      fourier_depth: 5
+      fourier_minimum: 0.0001
+      fourier_maximum: 1000.0
+      native_max_peaks: 60
+      precursor_intensity: 1.1
+      unknown_precursor: mask_token_v1
+      global_adapter: mlp_v1
+    ir:
+      kind: secs_ir
+      width: 90
+      heads: 1
+      layers: 4
+      dropout: 0.0
+      ir_channels:
+      - 45
+      - 45
+      - 90
+      - 90
+      ir_hidden: 512
+      native_latent: 512
+    h_nmr:
+      kind: secs_h_nmr
+      width: 2048
+      heads: 32
+      layers: 45
+      dropout: 0.25
+      channels:
+      - 128
+      - 256
+      - 512
+      - 1024
+      - 2048
+      blocks:
+      - 6
+      - 12
+      - 18
+      - 9
+      native_latent: 1024
+      activation_checkpointing: true
+    c_nmr:
+      kind: secs_c_nmr
+      width: 256
+      heads: 1
+      layers: 2
+      dropout: 0.0
+      input_bins: 512
+      native_latent: 256
+    hsqc:
+      kind: secs_hsqc
+      width: 1536
+      heads: 16
+      layers: 25
+      dropout: 0.2
+      channels:
+      - 96
+      - 192
+      - 384
+      - 768
+      - 1536
+      blocks:
+      - 3
+      - 5
+      - 7
+      - 10
+      native_latent: 1024
+      activation_checkpointing: true
+  modalities:
+    molecule:
+      max_atoms: 256
+      representation: unimol_v1_no_h
+    ms:
+      mz_scale: 1000.0
+      max_peaks: 512
+    ir:
+      source_length: 1800
+      input:
+        column: ir
+        kind: vector
+        input_length: 1600
+        crop_start: 100
+        crop_end: 1700
+      normalization: minmax
+      tokens: 100
+      span: 32
+      peak_probability: 0.5
+      axis:
+        range:
+        - 600.1111728738188
+        - 3799.8888271261812
+        points: 1600
+        unit: cm^-1
+        quantity: absorption
+        interpolation: linear
+        extrapolation: error
+        normalization: visible_minmax_in_encoder
+        evidence: docs/provenance/ir_axis/source.json
+    h_nmr:
+      input:
+        column: h_nmr
+        kind: vector
+        input_length: 10000
+      normalization: max
+      tokens: 128
+      span: 128
+      peak_probability: 0.8
+      axis:
+        range:
+        - 10.0
+        - -2.0
+        points: 10000
+        unit: ppm
+        quantity: intensity
+        grid: descending_inclusive_linear
+    c_nmr:
+      input:
+        column: c_nmr
+        kind: vector
+        input_length: 512
+      normalization: max
+      interval: 16
+      tokens: 128
+      span: 2
+      peak_probability: 0.9
+      representation: secs_shift_binary512_v1
+      axis:
+        range:
+        - 0.0
+        - 300.0
+        points: 512
+        unit: ppm
+        quantity: binary_peak_presence
+        grid: left_closed_bins
+        negative_index_policy: python_legacy_wrap_v1
+    hsqc:
+      input:
+        column: hsqc
+        kind: hsqc_peaks
+        hsqc_resolution: 512
+      normalization: max
+      token_grid: 16
+      patch: 32
+      peak_probability: 0.8
+  cross_conditioning: ms_known_v1
+  paired_ir_initialization_seed: 42
+training:
+  seed: 42
+  cpu_threads: 2
+  batch_size: 32
+  num_workers: 2
+  warmup_updates: 1000
+  lr: 0.0005
+  lr_schedule: cosine
+  optimizer: adamw
+  weight_decay: 0.01
+  grad_clip: 1.0
+  amp: true
+  precision: bf16
+  ema_tau: 0.996
+  context_weights:
+  - 1
+  - 1
+  - 0
+  - 0
+  clean_encoder_mode: eval_with_grad_v1
+  a_weight: 0.3
+  a_weight_schedule:
+    kind: linear_successful_updates_v1
+    start_weight: 0.1
+    ramp_updates: 10000
+  mask_start: 0.1
+  mask_end: 0.3
+  mask_ramp_updates: 10000
+  local_mask_policies:
+    h_nmr:
+      kind: peak_cluster_budget_v1
+      signal_threshold: 0.05
+      group_gap_bins: 64
+      protect_bins: 8
+      jitter_bins: 8
+      min_region_bins: 128
+      min_visible_groups: 1
+      min_visible_signal_fraction: 0.5
+      max_attempts: 24
+    c_nmr:
+      kind: peak_cluster_budget_v1
+      signal_threshold: 0.05
+      group_gap_bins: 0
+      protect_bins: 0
+      jitter_bins: 1
+      min_region_bins: 4
+      min_visible_groups: 1
+      min_visible_signal_fraction: 0.5
+      max_attempts: 24
+    hsqc:
+      kind: peak_cluster_budget_v1
+      signal_threshold: 0.05
+      group_gap_bins:
+      - 1
+      - 1
+      protect_bins:
+      - 1
+      - 1
+      jitter_bins:
+      - 2
+      - 2
+      min_region_bins:
+      - 16
+      - 16
+      min_visible_groups: 1
+      min_visible_signal_fraction: 0.5
+      max_attempts: 24
+  b_weight: 1.0
+  reg_weight: 0.7
+  sigreg_slices: 1024
+  sigreg_seed: 1234
+  retrieval_weight: 0.0
+  generation_weight: 0.0
+  encoder_schedule:
+    kind: protected_dual_task_v1
+    freeze_updates: 1000
+    backbone_lr: 5.0e-06
+    backbone_warmup_updates: 500
+  gradient_diagnostic_interval_updates: 1000
+  monitor_batches: 32
+  evaluation_batch_size: 32
+  representation_monitor_samples: 64
+  selection_metric: monitor_loss
+  save_initial_checkpoint: true
+  progress: true
+  last_checkpoint_name: checkpoint_last.pt
+  epochs: 20
+  epoch_mode: full_pass
+  validation_interval_steps: 1000
+  step_checkpoint_interval: 10000
+  pretraining_initialization: external_encoders_v1
+  ms_initialization: official_dreams_ssl_v1
+  molecule_initialization: official_unimol_v1
+  ir_ablation: paired_secs_six_v1
+  max_successful_updates: 10000

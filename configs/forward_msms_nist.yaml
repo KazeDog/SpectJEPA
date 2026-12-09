@@ -1,0 +1,122 @@
+data:
+  purpose: finetune
+  include_test: false
+  family: nist
+  paper_profile: ${SPECT_DATA_ROOT}/paper_splits_v1_20261004/massformer/nist_scaffold_mh
+model:
+  width: 256
+  latent: 512
+  heads: 8
+  layers: 4
+  local_layers: 2
+  cross_layers: 4
+  dropout: 0.1
+  encoder_configs:
+    molecule:
+      kind: unimol_v1
+      global_adapter: mlp_v1
+      width: 512
+      layers: 15
+      heads: 64
+      ffn_dim: 2048
+      dropout: 0.1
+    ms:
+      kind: dreams_pretrained_v1
+      global_adapter: mlp_v1
+      precision_policy: local_fp32_v1
+      width: 1024
+      layers: 7
+      heads: 8
+      ffn_dim: 4096
+      fourier_dim: 980
+      peak_dim: 44
+      fourier_hidden: 512
+      fourier_depth: 5
+      fourier_minimum: 0.0001
+      fourier_maximum: 1000.0
+      native_max_peaks: 60
+      precursor_intensity: 1.1
+      unknown_precursor: mask_token_v1
+  modalities:
+    molecule:
+      max_atoms: 256
+      representation: unimol_v1_no_h
+    ms:
+      mz_scale: 1000.0
+      max_peaks: 512
+  cross_conditioning: ms_known_v1
+  generation:
+    ms:
+      shape:
+      - 1001
+      axis:
+      - 0.0
+      - 1000.0
+      unit: m/z
+      normalization: massformer_log10over3_l1
+      decoder:
+        kind: massformer_neims_v1
+        width: 1000
+        layers: 4
+        dropout: 0.4
+        precursor_offset: 0
+        output_normalization: l1
+      loss: massformer_cosine
+      evaluation_normalization: sqrt_max
+  generation_readout: molecule_native_v1
+training:
+  seed: 42
+  cpu_threads: 2
+  batch_size: 50
+  num_workers: 2
+  warmup_updates: 0
+  lr: 0.0002
+  weight_decay: 0.001
+  grad_clip: 5.0
+  amp: false
+  ema_tau: 0.996
+  mask_start: 0.1
+  mask_end: 0.3
+  mask_ramp_updates: 10000
+  context_weights:
+  - 1
+  - 1
+  - 1
+  - 1
+  a_weight: 0.0
+  b_weight: 0.0
+  reg_weight: 0.0
+  sigreg_slices: 256
+  sigreg_seed: 1234
+  retrieval_weight: 0.0
+  temperature: 0.07
+  monitor_batches: 4
+  selection_metric: generation_cosine
+  progress: true
+  last_checkpoint_name: checkpoint_last.pt
+  epochs: 20
+  generation_weight: 1.0
+  early_stopping:
+    patience: 10
+    min_delta: 0.0
+  last_save_interval_updates: 1000
+  checkpoint_every_epochs: 0
+  generation_cosine_weight: 1.0
+  optimizer: adamw
+  microbatch_size: 50
+  lr_schedule: linear
+  warmup_fraction: 0.1
+  lr_end: 1.0e-09
+  encoder_weight_decay: 0.0
+  head_weight_decay: 0.001
+  precision: fp32
+  gradient_cache: false
+  drop_last: false
+  flag:
+    kind: massformer_bounded_v1
+    m: 3
+    step_size: 0.001
+    mag: 0.001
+  evaluation_batch_size: 25
+  clean_encoder_mode: eval_with_grad_v1
+  pretrained_transfer: native_molecule_only_v1

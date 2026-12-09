@@ -1,0 +1,104 @@
+data:
+  purpose: pretrain
+  source_root: ${SECS_ROOT}
+  manifest: ${JEPA_CLEAN_ROOT}/revisions/v4/secs_pretrain_manifest
+  sources:
+  - patterns:
+    - spectral-dataset/data/train-*.parquet
+    - spectral-dataset/data/val-*.parquet
+    - spectral-dataset/data/test-*.parquet
+    columns:
+      ir: ir
+      h_nmr: h_nmr
+  - patterns:
+    - spectral-dataset/raw-cnmr/train-*.parquet
+    - spectral-dataset/raw-cnmr/val-*.parquet
+    - spectral-dataset/raw-cnmr/test-*.parquet
+    columns:
+      c_nmr: c_nmr
+  - patterns:
+    - spectral-dataset/hsqc/train-*.parquet
+    - spectral-dataset/hsqc/val-*.parquet
+    - spectral-dataset/hsqc/test-*.parquet
+    columns:
+      hsqc: hsqc
+model:
+  width: 32
+  latent: 48
+  heads: 4
+  layers: 1
+  local_layers: 1
+  cross_layers: 1
+  dropout: 0.1
+  modalities:
+    molecule:
+      max_atoms: 256
+    ir:
+      input:
+        column: ir
+        kind: vector
+        input_length: 1600
+        crop_start: 100
+        crop_end: 1700
+      normalization: minmax
+      tokens: 16
+      span: 32
+      peak_probability: 0.5
+    h_nmr:
+      input:
+        column: h_nmr
+        kind: vector
+        input_length: 10000
+      normalization: max
+      tokens: 16
+      span: 128
+      peak_probability: 0.8
+    c_nmr:
+      input:
+        column: c_nmr
+        kind: vector
+        input_length: 2048
+      normalization: max
+      interval: 16
+      tokens: 16
+      span: 8
+      peak_probability: 0.9
+    hsqc:
+      input:
+        column: hsqc
+        kind: hsqc_peaks
+        hsqc_resolution: 512
+      normalization: max
+      token_grid: 4
+      patch: 32
+      peak_probability: 0.8
+      tokens: 16
+training:
+  seed: 42
+  cpu_threads: 2
+  batch_size: 2
+  num_workers: 0
+  updates: 10
+  warmup_updates: 1
+  lr: 0.0001
+  weight_decay: 0.01
+  grad_clip: 1.0
+  amp: true
+  ema_tau: 0.996
+  mask_start: 0.1
+  mask_end: 0.3
+  mask_ramp_updates: 10000
+  context_weights:
+  - 1
+  - 1
+  - 1
+  - 1
+  a_weight: 1.0
+  b_weight: 1.0
+  reg_weight: 0.01
+  sigreg_slices: 16
+  sigreg_seed: 1234
+  retrieval_weight: 0.0
+  temperature: 0.07
+  checkpoint_interval: 1
+  monitor_batches: 1

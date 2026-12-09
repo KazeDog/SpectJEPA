@@ -1,0 +1,21 @@
+format: detanet_aligned_uv_training_v1
+data:
+  root: ${SPECT_DATA_ROOT}/optical_common_v1_20261018_02
+model:
+  seed: 42
+training:
+  epochs: 150
+  batch_size: 64
+  validation_batch_size: 64
+  learning_rate: 0.001
+  amsgrad: true
+  weight_decay: 0.0
+  scheduler_factor: 0.5
+  scheduler_patience: 5
+  min_lr: 1.0e-06
+  early_stop_patience: 10
+  min_delta: 1.0e-08
+  save_interval: 1000
+  num_workers: 2
+  gradient_clip: 1.0
+  deterministic: true

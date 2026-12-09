@@ -1,0 +1,28 @@
+format: secs_ir_clean_retrieval_v1
+data_root: ${SPECT_DATA_ROOT}
+input_index: secs_ir_retrieval_v1_20261013
+jepa_config: configs/pretrain_spectjepa_6mod.yaml
+jepa_checkpoint: ${SPECTJEPA_CHECKPOINT}
+seeds:
+- 42
+- 43
+- 44
+training:
+  batch_per_rank: 128
+  world_size: 4
+  learning_rate: 0.0001
+  weight_decay: 0.0001
+  temperature: 0.07
+  max_epochs: 150
+  patience: 3
+  workers: 2
+  precision: bf16
+  validation_precision: bf16
+  test_precision: float32
+  checkpoint_selection: validation_symmetric_infonce
+  evaluate_test: after_validation_best_only
+  checkpoint_interval: 10000
+  context_length: 128
+  global_batch: 512
+  scheduler: none
+  gradient_clip: 2.0

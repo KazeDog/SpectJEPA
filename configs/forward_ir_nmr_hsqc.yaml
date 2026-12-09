@@ -1,0 +1,68 @@
+format: forward_spectra_common_v1
+seed: 42
+cpu_threads: 2
+workers: 2
+data_index: ${SPECT_DATA_ROOT}/forward_spectra_v1_20261020_01
+jepa_checkpoint: ${SPECTJEPA_CHECKPOINT}
+decoder:
+  hidden: 512
+  dropout: 0.1
+  activation: softplus
+task_specs:
+  ir:
+    target_shape:
+    - 1
+    - 3501
+    geometry_kind: observed_QM9S_all_H_for_DetaNet_heavy_only_for_UniMol
+    detanet_max_atomic_number: 9
+    training:
+      objective: mse
+  c_nmr:
+    target_shape:
+    - 1
+    - 512
+    geometry_kind: existing_SECS_heavy_atom_conformer
+    output_activation: sigmoid
+  h_nmr:
+    target_shape:
+    - 1
+    - 10000
+    geometry_kind: existing_SECS_heavy_atom_conformer
+  hsqc:
+    target_shape:
+    - 1
+    - 512
+    - 512
+    geometry_kind: existing_SECS_heavy_atom_conformer
+    training:
+      batch_size: 32
+      evaluation_batch_size: 32
+training:
+  batch_size: 64
+  evaluation_batch_size: 64
+  max_epochs: 150
+  patience: 10
+  min_delta: 1.0e-08
+  lr: 0.0001
+  betas:
+  - 0.9
+  - 0.999
+  weight_decay: 0.0
+  amsgrad: true
+  precision: bf16
+  deterministic: true
+  grad_clip: 1.0
+  last_save_interval: 1000
+  objective: balanced_mse_cosine
+  cosine_weight: 1.0
+  foreground_threshold: 0.01
+  prediction_threshold: 0.1
+evaluation:
+  selection: minimum_full_validation_task_loss
+  test: once_after_validation_best
+  precision: float32
+  aggregation: record_macro
+  storage: full_per_record_metrics_and_fixed_eight_examples
+  sparse_metric: thresholded_grid_bin_F1_not_tolerance_matched_peak_F1
+  paper_original_scores: separate_reference_only
+  nmr_task: whole_spectrum_prediction_not_atomwise_chemical_shift

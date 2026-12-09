@@ -1,0 +1,60 @@
+format: secs_spectra_clean_retrieval_v1
+data_root: ${SPECT_DATA_ROOT}
+input_index: secs_cnmr_consistent_v1_20261016
+c_nmr_representation: secs_shift_binary512_v1
+availability_profile: common_legacy
+jepa_input_index: secs_cnmr_consistent_v1_20261016/unimol_inputs
+ir_index: secs_ir_retrieval_v1_20261013
+jepa_config: configs/pretrain_spectjepa_6mod.yaml
+jepa_checkpoint: ${SPECTJEPA_CHECKPOINT}
+jepa_expected_updates: 8257
+groups:
+- jepa
+modalities:
+- h_nmr
+- c_nmr
+- hsqc
+seeds:
+- 42
+head_seed: 42
+training:
+  world_size: 2
+  global_batch: 512
+  batch_per_rank: 256
+  microbatch_size: 16
+  evaluation_batch_size: 16
+  learning_rate: 0.0001
+  weight_decay: 0.0001
+  temperature: 0.07
+  max_epochs: 150
+  patience: 3
+  workers: 2
+  precision: bf16
+  validation_precision: bf16
+  test_precision: float32
+  checkpoint_selection: validation_symmetric_infonce
+  evaluate_test: after_validation_best_only
+  checkpoint_interval: 1000
+  permanent_snapshots: false
+  context_length: 128
+  scheduler: none
+  gradient_clip: 2.0
+  gradient_cache: true
+evaluation:
+  candidate_filter: none
+  primary_identity: exact_smiles
+  secondary_identity: inchikey14
+  fusion: mean_pairwise_cosine
+  combinations: single_spectrum_only
+  top_k:
+  - 1
+  - 2
+  - 5
+  - 10
+  - 20
+  - 25
+  - 50
+  - 100
+  report_mrr: true
+  report_mrr25: true
+  test_selection: forbidden

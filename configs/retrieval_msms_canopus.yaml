@@ -1,0 +1,25 @@
+seed: 3407
+lr: 4.0e-05
+batch_size: 32
+weight_decay: 0.0
+epochs: 100
+patience: 10
+grad_clip: 5.0
+encoder:
+  kind: dreams_pretrained_v1
+  precision_policy: local_fp32_v1
+  width: 1024
+  layers: 7
+  heads: 8
+  dropout: 0.1
+  ffn_dim: 4096
+  fourier_dim: 980
+  peak_dim: 44
+  fourier_hidden: 512
+  fourier_depth: 5
+  fourier_minimum: 0.0001
+  fourier_maximum: 1000.0
+  native_max_peaks: 60
+  precursor_intensity: 1.1
+  unknown_precursor: mask_token_v1
+  global_adapter: mlp_v1

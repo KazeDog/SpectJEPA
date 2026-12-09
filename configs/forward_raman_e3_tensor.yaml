@@ -1,0 +1,28 @@
+format: raman_tensor_full_training_v1
+seed: 42
+data_root: ${SPECT_DATA_ROOT}/raman_physical_v1_20261021
+initialization_root: ${SPECT_DATA_ROOT}/raman_tensor_training_v1_20261025
+optimization:
+  format: raman_scaled_mse_warmup_clip_v1
+  learning_rate: 0.001
+  backbone_lr_ratio: 0.01
+  warmup_updates: 200
+  gradient_clip_norm: 5.0
+training:
+  epochs: 150
+  global_batch_size: 64
+  validation_batch_size_per_rank: 16
+  early_stop_patience: 10
+  plateau_patience: 5
+  minimum_lr_factor: 0.01
+  min_delta: 1.0e-08
+  save_interval: 1000
+  validation_spectrum_probe: 64
+protocol:
+  model: raman_joint_equivariant_psd_tensors_v1
+  initialization: fresh_native_best8257_and_random_joint_readout
+  loss: equal_mean_of_three_train_RMS_scaled_elementwise_MSE
+  validation: complete_once_per_full_epoch_without_padding
+  selection: minimum_full_validation_joint_normalized_MSE
+  test: separate_fixed_best_evaluation_not_run_by_trainer
+  comparison: new_downstream_readout_not_original_DetaNet_derivative_chain
