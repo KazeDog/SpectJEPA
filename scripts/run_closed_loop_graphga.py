@@ -13,16 +13,38 @@ from pathlib import Path
 
 import torch
 from torch.nn import functional as F
+import yaml
 
 from spect_vae.dual_jepa.forward_spectra_models import build_forward_model
 from spect_vae.dual_jepa.graph_ga import FastConformerBank, run_closed_loop_graphga, shifts_to_bin512
 from spect_vae.dual_jepa.secs_spectra_model import SpectrumRetrievalModel
 
+REPO_ROOT = _Path(__file__).resolve().parents[1]
+
+
+def _load_ckpt_any(path: Path):
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except Exception:
+        return torch.load(path, map_location="cpu", weights_only=False)
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Closed-loop GraphGA de novo molecular elucidation with SpectJEPA.")
-    ap.add_argument("--retriever-ckpt", type=Path, required=True, help="Trained 13C NMR SpectrumRetrievalModel checkpoint")
-    ap.add_argument("--forward-ckpt", type=Path, default=None, help="Optional trained forward 13C NMR checkpoint for closed-loop verification")
+    ap.add_argument("--retriever-ckpt", type=Path, required=True, help="Trained 13C NMR SpectrumRetrievalModel checkpoint or pure state_dict")
+    ap.add_argument("--forward-ckpt", type=Path, default=None, help="Optional trained forward 13C NMR checkpoint or pure state_dict for closed-loop verification")
+    ap.add_argument(
+        "--retriever-config",
+        type=Path,
+        default=REPO_ROOT / "configs" / "retrieval_nmr_hsqc_secs.yaml",
+        help="Retriever YAML config used when --retriever-ckpt is a pure state_dict",
+    )
+    ap.add_argument(
+        "--forward-config",
+        type=Path,
+        default=REPO_ROOT / "configs" / "forward_ir_nmr_hsqc.yaml",
+        help="Forward YAML config used when --forward-ckpt is a pure state_dict",
+    )
     ap.add_argument("--formula", type=str, required=True, help="Target molecular formula from HRMS, e.g. C14H11FN2")
     ap.add_argument("--shifts-ppm", type=float, nargs="+", required=True, help="Observed 13C NMR chemical shifts in ppm")
     ap.add_argument("--seeds", type=str, nargs="+", required=True, help="Initial distant seed SMILES (e.g. Morgan Tanimoto <= 0.35)")
@@ -35,16 +57,29 @@ def main() -> None:
     device = torch.device(args.device)
     obs_bin = shifts_to_bin512(args.shifts_ppm)
 
-    ck_ret = torch.load(args.retriever_ckpt, map_location="cpu", weights_only=False)
-    retriever = SpectrumRetrievalModel(ck_ret["config"], ck_ret["group"], ck_ret["modality"], initialize=False)
-    retriever.load_state_dict(ck_ret["model"], strict=True)
+    ck_ret = _load_ckpt_any(args.retriever_ckpt)
+    if isinstance(ck_ret, dict) and "model" in ck_ret and "config" in ck_ret:
+        retriever = SpectrumRetrievalModel(ck_ret["config"], ck_ret["group"], ck_ret["modality"], initialize=False)
+        retriever.load_state_dict(ck_ret["model"], strict=True)
+    else:
+        ret_cfg = yaml.safe_load(args.retriever_config.read_text(encoding="utf-8"))
+        jepa_cfg_path = Path(ret_cfg["jepa_config"])
+        if not jepa_cfg_path.is_file() and (REPO_ROOT / jepa_cfg_path).is_file():
+            ret_cfg["jepa_config"] = str(REPO_ROOT / jepa_cfg_path)
+        retriever = SpectrumRetrievalModel(ret_cfg, "jepa", "c_nmr", initialize=False)
+        retriever.load_state_dict(ck_ret, strict=True)
     retriever.to(device).eval()
 
     fwd_model = None
     if args.forward_ckpt is not None:
-        ck_fwd = torch.load(args.forward_ckpt, map_location="cpu", weights_only=False)
-        fwd_model = build_forward_model(ck_fwd["binding"]["config"], "c_nmr", "jepa", initialize=False)
-        fwd_model.load_state_dict(ck_fwd["model"], strict=True)
+        ck_fwd = _load_ckpt_any(args.forward_ckpt)
+        if isinstance(ck_fwd, dict) and "model" in ck_fwd and "binding" in ck_fwd:
+            fwd_model = build_forward_model(ck_fwd["binding"]["config"], "c_nmr", "jepa", initialize=False)
+            fwd_model.load_state_dict(ck_fwd["model"], strict=True)
+        else:
+            fwd_cfg = yaml.safe_load(args.forward_config.read_text(encoding="utf-8"))
+            fwd_model = build_forward_model(fwd_cfg, "c_nmr", "jepa", initialize=False)
+            fwd_model.load_state_dict(ck_fwd, strict=True)
         fwd_model.to(device).float().eval()
 
     conf_bank = FastConformerBank(workers=4)

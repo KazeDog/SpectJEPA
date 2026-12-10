@@ -62,26 +62,38 @@ class SpectrumRetrievalModel(nn.Module):
         }
         if initialize:
             path = checked(Path(config["jepa_checkpoint"]), config.get("jepa_checkpoint_sha256"))
-            checkpoint = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
-            if modality == "c_nmr":
-                validate_carbon_source_spec(source, checkpoint)
-            state = checkpoint["model"]
+            try:
+                checkpoint = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+            except Exception:
+                checkpoint = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
+            if isinstance(checkpoint, dict) and "model" in checkpoint:
+                if modality == "c_nmr" and "config" in checkpoint:
+                    validate_carbon_source_spec(source, checkpoint)
+                state = checkpoint["model"]
+            else:
+                state = checkpoint
             for name, module in (("molecule", self.molecule), (modality, self.spectrum)):
                 prefix = f"online.{name}."
                 selected = {k[len(prefix) :]: v for k, v in state.items() if k.startswith(prefix) and k[len(prefix) :] in module.state_dict()}
                 module.load_state_dict(selected, strict=True)
 
-        head_seed = int(config.get("head_seed", 42))
-        self.molecule_head = _projection(512, self.embedding_width, head_seed)
-        self.spectrum_head = _projection(self.native_width, self.embedding_width, head_seed + 1)
+        seed = int(config.get("head_seed", config.get("seed", 42))) + 1000 * MODALITIES.index(modality)
+        self.molecule_head = _projection(512, self.embedding_width, seed + 17)
+        self.spectrum_head = _projection(self.native_width, self.embedding_width, seed + 31)
 
     def encode_molecule(self, inputs):
         latent = self.molecule(inputs, native_only=True).native_global_latent
         return F.normalize(self.molecule_head(latent).float(), dim=-1)
 
     def encode_spectrum(self, values):
-        raw = values[:, None] if values.ndim in (2, 3) else values
-        latent = self.spectrum({"values": raw}, native_only=True).native_global_latent
+        if isinstance(values, dict):
+            values = values["values"]
+        if self.modality == "hsqc":
+            if values.ndim == 3:
+                values = values[:, None]
+        elif values.ndim == 2:
+            values = values[:, None]
+        latent = self.spectrum({"values": values}).global_latent
         return F.normalize(self.spectrum_head(latent).float(), dim=-1)
 
     def forward(self, molecule, spectrum):
